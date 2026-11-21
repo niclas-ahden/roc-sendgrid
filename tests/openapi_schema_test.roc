@@ -7,7 +7,7 @@ app [main!] {
 	pf: platform "https://github.com/niclas-ahden/basic-cli/releases/download/0.32.0/3MnQnCrtfe6XS5qx58MnAGU6iWk8i1N24MYfoejcWeax.tar.zst",
 	http: "https://github.com/roc-lang/http/releases/download/2.0.0/6ZUwqYhCS8PU9Mo6MF7oV82ET2o7KYb57CLKDq4cq4sS.tar.zst",
 	sendgrid: "../package/main.roc",
-	openapi: "https://github.com/niclas-ahden/roc-openapi/releases/download/0.2.2/B4ctbxsWeVVdMKDTU2Jk2PTMUbcKe4yJSC19jEmBjbk8.tar.zst",
+	openapi: "https://github.com/niclas-ahden/roc-openapi/releases/download/0.2.3/ziYQCpwuqa1eENPUjYNw6jkhfy4Ktchva27NWVwoAhS.tar.zst",
 }
 
 import pf.Stdout
