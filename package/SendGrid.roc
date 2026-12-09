@@ -9,15 +9,16 @@ import http.Response as HttpResponse
 ## function, together with the API key:
 ##
 ## ```
-## client = SendGrid.init({ http_send!: Http.send!, api_key: key })
+## client = SendGrid.init({ http_send!: |request| Http.send!(request, {}), api_key: key })
 ## SendGrid.send_email!(client, email)?
 ## ```
 ##
 ## `http_send!` takes a `Request` of
 ## [roc-lang/http](https://github.com/roc-lang/http) and returns a `Try`
-## whose `Ok` is a `Response` of the same package. basic-cli's `Http.send!` is
-## one, so it is passed as is. It can also be a function of the app, one that
-## logs, limits or fakes what is sent.
+## whose `Ok` is a `Response` of the same package. A platform's `Http.send!`
+## that takes only the request is passed as is. basic-cli's takes options too,
+## so it is wrapped as above. The hook can also be a function of the app, one
+## that logs, limits or fakes what is sent.
 ##
 ## The optional fields of [SendGrid.Client], [SendGrid.EmailAddress],
 ## [SendGrid.EmailRequest] and [SendGrid.TemplateEmailRequest] have defaults,
@@ -51,8 +52,9 @@ SendGrid := [].{
 	## A client with the given fields and the defaults for those left out:
 	##
 	## ```
-	## client = SendGrid.init({ http_send!: Http.send!, api_key: key })
-	## eu_client = SendGrid.init({ http_send!: Http.send!, api_key: key, base_url: "https://api.eu.sendgrid.com" })
+	## send! = |request| Http.send!(request, {})
+	## client = SendGrid.init({ http_send!: send!, api_key: key })
+	## eu_client = SendGrid.init({ http_send!: send!, api_key: key, base_url: "https://api.eu.sendgrid.com" })
 	## ```
 	##
 	## `init` returns the record it is given. What it adds is a type. Roc gives
@@ -69,7 +71,7 @@ SendGrid := [].{
 	## ```
 	## deps = {
 	##     db,
-	##     mailer: SendGrid.init({ http_send!: Http.send!, api_key: key }),
+	##     mailer: SendGrid.init({ http_send!: send!, api_key: key }),
 	## }
 	## ```
 	init : SendGrid.Client(send) -> SendGrid.Client(send)

@@ -6,7 +6,7 @@ Send emails via the [SendGrid v3 API](https://docs.sendgrid.com/api-reference/ma
 
 ```roc
 app [main!] {
-	pf: platform "https://github.com/niclas-ahden/basic-cli/releases/download/0.27.0/HZanbveSUDoJF8LypR663eH7PpaKEKG36eErEQzmV1Qs.tar.zst",
+	pf: platform "https://github.com/niclas-ahden/basic-cli/releases/download/0.32.0/3MnQnCrtfe6XS5qx58MnAGU6iWk8i1N24MYfoejcWeax.tar.zst",
 	sendgrid: "https://github.com/niclas-ahden/roc-sendgrid/releases/download/0.2.0/GFp74ugf9Z6f9GdeQFzoSRXXKdJpevmqR3AdjuRKwK3F.tar.zst",
 }
 
@@ -20,7 +20,7 @@ main! = |_args|
 	match env_var!("SENDGRID_API_KEY") {
 		Err(_) => Stdout.line!("SENDGRID_API_KEY is not set, so nothing was sent.")
 		Ok(api_key) => {
-			client = SendGrid.init({ http_send!: Http.send!, api_key })
+			client = SendGrid.init({ http_send!: |request| Http.send!(request, {}), api_key })
 
 			response = SendGrid.send_email!(
 				client,
@@ -58,7 +58,7 @@ The first argument of `send_email!` and `send_template_email!` is a `SendGrid.Cl
 
 | Field | Default | |
 | --- | --- | --- |
-| `http_send!` | | The function that sends the HTTP request, like basic-cli's `Http.send!` |
+| `http_send!` | | The function that sends the HTTP request, built on the platform's `Http.send!` |
 | `api_key` | | The SendGrid API key |
 | `timeout_ms` | `30_000` | How long a request may take, in milliseconds |
 | `base_url` | `"https://api.sendgrid.com"` | EU regional subusers set it to `"https://api.eu.sendgrid.com"` |
@@ -66,10 +66,10 @@ The first argument of `send_email!` and `send_template_email!` is a `SendGrid.Cl
 Build it once with `SendGrid.init` and pass it to every send:
 
 ```roc
-client = SendGrid.init({ http_send!: Http.send!, api_key, base_url: "https://api.eu.sendgrid.com" })
+client = SendGrid.init({ http_send!: |request| Http.send!(request, {}), api_key, base_url: "https://api.eu.sendgrid.com" })
 ```
 
-`http_send!` takes a `Request` of [roc-lang/http](https://github.com/roc-lang/http) and returns a `Try` whose `Ok` is a `Response` of the same package, like `Http.send!` of basic-cli does. Since you're passing in the `http_send!` effect you can make it do anything you'd like. You could limit it to certain URLs, log all requests, or not send requests at all like in [examples/dry_run.roc](examples/dry_run.roc).
+`http_send!` takes a `Request` of [roc-lang/http](https://github.com/roc-lang/http) and returns a `Try` whose `Ok` is a `Response` of the same package. The `Http.send!` of basic-cli takes options as well, so it is wrapped as above. One that takes only the request is passed as is. Since you're passing in the `http_send!` effect you can make it do anything you'd like. You could limit it to certain URLs, log all requests, or not send requests at all like in [examples/dry_run.roc](examples/dry_run.roc).
 
 ## Building a request
 
