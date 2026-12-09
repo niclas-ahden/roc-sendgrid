@@ -1,6 +1,7 @@
 import http.Request
 # Renamed because SendGrid.Response is the answer this package returns.
 import http.Response as HttpResponse
+import base64.Base64
 
 ## SendGrid v3 mail send API client.
 ##
@@ -21,10 +22,11 @@ import http.Response as HttpResponse
 ## that logs, limits or fakes what is sent.
 ##
 ## The optional fields of [SendGrid.Client], [SendGrid.EmailAddress],
-## [SendGrid.EmailRequest] and [SendGrid.TemplateEmailRequest] have defaults,
-## so a record leaves out what it does not use. These are nominal types, and a
-## record literal becomes one only where its type is known: passed straight
-## to a function that takes one, or bound to a name with a type annotation.
+## [SendGrid.Attachment], [SendGrid.EmailRequest] and
+## [SendGrid.TemplateEmailRequest] have defaults, so a record leaves out what
+## it does not use. These are nominal types, and a record literal becomes one
+## only where its type is known: passed straight to a function that takes
+## one, or bound to a name with a type annotation.
 ##
 ## The request payload is built as JSON text by hand because the SendGrid
 ## schema needs a "type" key, which is not a legal Roc field name.
@@ -93,9 +95,34 @@ SendGrid := [].{
 	## `content`.
 	EmailContent : { mime_type : Str, value : Str }
 
-	## An email with its own subject and content. `cc`, `bcc`, `reply_to` and
-	## `categories` can be left out, and an empty list is left out of the
-	## payload.
+	## A file sent with an email, like
+	## `{ filename: "invoice.pdf", mime_type: "application/pdf", content: bytes }`.
+	## `content` is the file's bytes, which the payload carries in base64, and
+	## `mime_type` is sent as the JSON "type" key.
+	##
+	## `disposition` is how the email shows the file. `Attachment`, the
+	## default, lists it as a file to open or save. `Inline("logo")` shows it
+	## inside the HTML content, where `<img src="cid:logo">` stands. The text
+	## in `Inline` is the content id that the `cid:` names, so give each inline
+	## attachment of an email its own.
+	##
+	## SendGrid takes neither an empty `content` nor an empty `mime_type`, and
+	## an email has to be less than 30 MB in all. Base64 makes a file a third
+	## larger, so the files of one email have to stay under about 22 MB.
+	##
+	## A function that builds attachments needs the return type
+	## `SendGrid.Attachment`. Without it the function returns a plain record,
+	## which has no `disposition` and is not an attachment.
+	Attachment := {
+		filename : Str,
+		mime_type : Str,
+		content : List(U8),
+		disposition : [Attachment, Inline(Str)] ?? Attachment,
+	}
+
+	## An email with its own subject and content. `cc`, `bcc`, `reply_to`,
+	## `attachments` and `categories` can be left out, and an empty list is
+	## left out of the payload.
 	##
 	## Every recipient of a request gets the same email, and everyone in `to`
 	## and `cc` sees every address in both. Mail to people who should not see
@@ -109,15 +136,16 @@ SendGrid := [].{
 		reply_to : Try(SendGrid.EmailAddress, [Missing]) ?? Err(Missing),
 		subject : Str,
 		content : List(SendGrid.EmailContent),
+		attachments : List(SendGrid.Attachment) ?? [],
 		categories : List(Str) ?? [],
 	}
 
 	## An email rendered by a SendGrid dynamic template, whose id starts with
 	## "d-". `dynamic_template_data` is the value the template's variables are
 	## read from, usually a record, encoded with the builtin Json module. Pass
-	## `{}` to a template without variables. `cc`, `bcc`, `reply_to` and
-	## `categories` can be left out, and recipients see each other the way
-	## [SendGrid.EmailRequest] describes.
+	## `{}` to a template without variables. `cc`, `bcc`, `reply_to`,
+	## `attachments` and `categories` can be left out, and recipients see
+	## each other the way [SendGrid.EmailRequest] describes.
 	##
 	## The subject comes from the Subject setting of the template in SendGrid,
 	## so a request has no `subject` field. To set it per email, write
@@ -137,6 +165,7 @@ SendGrid := [].{
 		reply_to : Try(SendGrid.EmailAddress, [Missing]) ?? Err(Missing),
 		template_id : Str,
 		dynamic_template_data : data,
+		attachments : List(SendGrid.Attachment) ?? [],
 		categories : List(Str) ?? [],
 	}
 
@@ -183,6 +212,7 @@ SendGrid := [].{
 			Ok(("personalizations", "[${personalization}]")),
 			Ok(("from", address_json(req.from))),
 			Ok(("content", json_list(sendgrid_order(req.content), content_json))),
+			non_empty("attachments", req.attachments, attachment_json),
 			req.reply_to.map_ok(|a| ("reply_to", address_json(a))),
 			non_empty("categories", req.categories, json_str),
 		])
@@ -201,6 +231,7 @@ SendGrid := [].{
 			Ok(("personalizations", "[${personalization}]")),
 			Ok(("from", address_json(req.from))),
 			Ok(("template_id", json_str(req.template_id))),
+			non_empty("attachments", req.attachments, attachment_json),
 			req.reply_to.map_ok(|a| ("reply_to", address_json(a))),
 			non_empty("categories", req.categories, json_str),
 		])
@@ -273,6 +304,26 @@ content_json = |c|
 		Ok(("type", json_str(c.mime_type))),
 		Ok(("value", json_str(c.value))),
 	])
+
+## An attachment as SendGrid takes it: its bytes in base64, its type, its
+## name and its disposition, plus the content id of an inline one.
+attachment_json : SendGrid.Attachment -> Str
+attachment_json = |a| {
+	shown : { disposition : Str, content_id : Try(Str, [Missing]) }
+	shown =
+		match a.disposition {
+			Attachment => { disposition: "attachment", content_id: Err(Missing) }
+			Inline(content_id) => { disposition: "inline", content_id: Ok(content_id) }
+		}
+
+	object([
+		Ok(("content", json_str(Base64.encode(a.content)))),
+		Ok(("type", json_str(a.mime_type))),
+		Ok(("filename", json_str(a.filename))),
+		Ok(("disposition", json_str(shown.disposition))),
+		shown.content_id.map_ok(|id| ("content_id", json_str(id))),
+	])
+}
 
 ## The HTTP request for a given JSON payload.
 build_request : Str, { api_key : Str, timeout_ms : U64, base_url : Str } -> Request
@@ -357,7 +408,8 @@ expect {
 	output == expected
 }
 
-# Empty cc, bcc and categories lists are left out, not sent as [].
+# Empty cc, bcc, attachments and categories lists are left out, not sent
+# as [].
 expect {
 	empty_lists : SendGrid.EmailRequest
 	empty_lists = {
@@ -367,6 +419,7 @@ expect {
 		bcc: [],
 		subject: "Hello",
 		content: [{ mime_type: "text/plain", value: "Hi" }],
+		attachments: [],
 		categories: [],
 	}
 	output = SendGrid.email_request_json(empty_lists)
@@ -546,4 +599,68 @@ expect {
 	failed : Try(HttpResponse, [ConnectionTimeout])
 	failed = Err(ConnectionTimeout)
 	interpret_send_result(failed) == Err(SendGridHttpFailed(ConnectionTimeout))
+}
+
+# Attachments go out after the content, their bytes in base64, and an email
+# without any has no "attachments" key (the expects above).
+expect {
+	with_file : SendGrid.EmailRequest
+	with_file = {
+		from: { email: "from@example.com" },
+		to: [{ email: "to@example.com" }],
+		subject: "Invoice",
+		content: [{ mime_type: "text/plain", value: "Hi" }],
+		attachments: [{ filename: "invoice.pdf", mime_type: "application/pdf", content: "%PDF".to_utf8() }],
+	}
+	expected = "{\"personalizations\":[{\"to\":[{\"email\":\"to@example.com\"}],\"subject\":\"Invoice\"}],\"from\":{\"email\":\"from@example.com\"},\"content\":[{\"type\":\"text/plain\",\"value\":\"Hi\"}],\"attachments\":[{\"content\":\"JVBERg==\",\"type\":\"application/pdf\",\"filename\":\"invoice.pdf\",\"disposition\":\"attachment\"}]}"
+	SendGrid.email_request_json(with_file) == expected
+}
+
+# A template email takes them too, here one bound to a name first.
+expect {
+	file : SendGrid.Attachment
+	file = { filename: "a.txt", mime_type: "text/plain", content: "hi!".to_utf8() }
+	templated : SendGrid.TemplateEmailRequest({})
+	templated = {
+		from: { email: "from@example.com" },
+		to: [{ email: "to@example.com" }],
+		template_id: "d-789",
+		dynamic_template_data: {},
+		attachments: [file],
+	}
+	expected = "{\"personalizations\":[{\"to\":[{\"email\":\"to@example.com\"}],\"dynamic_template_data\":{}}],\"from\":{\"email\":\"from@example.com\"},\"template_id\":\"d-789\",\"attachments\":[{\"content\":\"aGkh\",\"type\":\"text/plain\",\"filename\":\"a.txt\",\"disposition\":\"attachment\"}]}"
+	SendGrid.template_request_json(templated) == expected
+}
+
+# An attachment's letters are not escaped or wrapped on the way into the
+# payload, so a file comes back out byte for byte.
+expect {
+	file : SendGrid.Attachment
+	file = { filename: "all \"bytes\".bin", mime_type: "application/octet-stream", content: [0xFB, 0xFF, 0xBF, 0x00] }
+	attachment_json(file) == "{\"content\":\"+/+/AA==\",\"type\":\"application/octet-stream\",\"filename\":\"all \\\"bytes\\\".bin\",\"disposition\":\"attachment\"}"
+}
+
+# An inline attachment says so and carries its content id, which an
+# attached file does not have.
+expect {
+	logo : SendGrid.Attachment
+	logo = { filename: "logo.png", mime_type: "image/png", content: [0x89, 0x50, 0x4E, 0x47], disposition: Inline("logo") }
+	attachment_json(logo) == "{\"content\":\"iVBORw==\",\"type\":\"image/png\",\"filename\":\"logo.png\",\"disposition\":\"inline\",\"content_id\":\"logo\"}"
+}
+
+# Several attachments keep the order they were given in.
+expect {
+	two_files : SendGrid.EmailRequest
+	two_files = {
+		from: { email: "from@example.com" },
+		to: [{ email: "to@example.com" }],
+		subject: "Two files",
+		content: [{ mime_type: "text/plain", value: "Hi" }],
+		attachments: [
+			{ filename: "b.txt", mime_type: "text/plain", content: "fo".to_utf8() },
+			{ filename: "a.txt", mime_type: "text/plain", content: "foo".to_utf8() },
+		],
+	}
+	expected = "{\"personalizations\":[{\"to\":[{\"email\":\"to@example.com\"}],\"subject\":\"Two files\"}],\"from\":{\"email\":\"from@example.com\"},\"content\":[{\"type\":\"text/plain\",\"value\":\"Hi\"}],\"attachments\":[{\"content\":\"Zm8=\",\"type\":\"text/plain\",\"filename\":\"b.txt\",\"disposition\":\"attachment\"},{\"content\":\"Zm9v\",\"type\":\"text/plain\",\"filename\":\"a.txt\",\"disposition\":\"attachment\"}]}"
+	SendGrid.email_request_json(two_files) == expected
 }

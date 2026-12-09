@@ -34,6 +34,10 @@ full_email = {
 		{ mime_type: "text/html", value: "<p>HTML</p>" },
 	],
 	categories: ["Receipts", "Monthly"],
+	attachments: [
+		{ filename: "invoice.pdf", mime_type: "application/pdf", content: "%PDF-1.7".to_utf8() },
+		{ filename: "logo.png", mime_type: "image/png", content: [0x89, 0x50, 0x4E, 0x47], disposition: Inline("logo") },
+	],
 }
 
 ## Minimal email with every optional field left out.
@@ -79,6 +83,7 @@ full_template_email = {
 	template_id: "d-abc123",
 	dynamic_template_data: { subject: "Template", count: 3 },
 	categories: ["Lead"],
+	attachments: [{ filename: "notes.txt", mime_type: "text/plain", content: "Hej".to_utf8() }],
 }
 
 main! = |_args| {

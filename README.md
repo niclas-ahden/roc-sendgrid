@@ -90,8 +90,39 @@ receipt = {
 | `cc`, `bcc` | `[]` | An empty list is left out of the payload |
 | `reply_to` | `Err(Missing)` | `Ok({ email: ... })` sets one |
 | `categories` | `[]` | For filtering in SendGrid's statistics |
+| `attachments` | `[]` | Files sent with the email, see [Attachments](#attachments) |
 
 Every recipient of a request gets the same email, and everyone in `to` and `cc` sees every address in both. Mail to people who should not see each other takes one request per recipient. So does template mail where each recipient has their own `dynamic_template_data`. We will support batch emailing in the future, please post an issue if that's a feature you'd like to see!
+
+## Attachments
+
+`attachments` takes the files to send with an email. `content` is the bytes of a file, which the payload carries in base64:
+
+```roc
+pdf = Path.read_bytes!(Path.utf8("invoice.pdf"))?
+
+response = SendGrid.send_email!(
+	client,
+	{
+		from: { email: "billing@example.com" },
+		to: [{ email: "user@example.com" }],
+		subject: "Your invoice",
+		content: [{ mime_type: "text/plain", value: "The invoice is attached." }],
+		attachments: [{ filename: "invoice.pdf", mime_type: "application/pdf", content: pdf }],
+	},
+)?
+```
+
+[examples/attachment.roc](examples/attachment.roc) builds such an email and prints the request without sending it. Template emails take `attachments` the same way.
+
+The email lists a file as something to open or save. To show an image inside the HTML content, give it `disposition: Inline("logo")` and point an `<img>` at that content id:
+
+```roc
+content: [{ mime_type: "text/html", value: "<img src=\"cid:logo\" alt=\"Example\">" }],
+attachments: [{ filename: "logo.png", mime_type: "image/png", content: logo, disposition: Inline("logo") }],
+```
+
+SendGrid takes an email of [less than 30 MB](https://www.twilio.com/docs/sendgrid/api-reference/mail-send/limitations) in all. Base64 makes a file a third larger, so the files of one email have to stay under about 22 MB.
 
 ## API
 
