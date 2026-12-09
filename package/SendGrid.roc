@@ -241,10 +241,7 @@ non_empty = |key, items, encode|
 
 ## The to, cc and bcc fields of a personalization.
 recipient_fields :
-	List(SendGrid.EmailAddress),
-	List(SendGrid.EmailAddress),
-	List(SendGrid.EmailAddress)
-	-> List(Try((Str, Str), [Missing]))
+	List(SendGrid.EmailAddress), List(SendGrid.EmailAddress), List(SendGrid.EmailAddress) -> List(Try((Str, Str), [Missing]))
 recipient_fields = |to, cc, bcc| [
 	Ok(("to", json_list(to, address_json))),
 	non_empty("cc", cc, address_json),
@@ -289,8 +286,7 @@ build_request = |body_json, { api_key, timeout_ms, base_url }|
 ## error otherwise) to the package's result type. Any 2xx status is a
 ## success.
 interpret_send_result :
-	Try(HttpResponse, err)
-	-> Try(SendGrid.Response, [SendGridRejected(SendGrid.Rejection), SendGridHttpFailed(err)])
+	Try(HttpResponse, err) -> Try(SendGrid.Response, [SendGridRejected(SendGrid.Rejection), SendGridHttpFailed(err)])
 interpret_send_result = |result|
 	match result {
 		Ok(response) => {

@@ -5,8 +5,8 @@
 ##
 ## examples/send.roc really sends, with basic-cli's `Http.send!` as the hook.
 app [main!] {
-	pf: platform "https://github.com/niclas-ahden/basic-cli/releases/download/0.32.0/3MnQnCrtfe6XS5qx58MnAGU6iWk8i1N24MYfoejcWeax.tar.zst",
 	http: "https://github.com/roc-lang/http/releases/download/2.0.0/6ZUwqYhCS8PU9Mo6MF7oV82ET2o7KYb57CLKDq4cq4sS.tar.zst",
+	pf: platform "https://github.com/niclas-ahden/basic-cli/releases/download/0.32.0/3MnQnCrtfe6XS5qx58MnAGU6iWk8i1N24MYfoejcWeax.tar.zst",
 	sendgrid: "../package/main.roc",
 }
 
@@ -35,7 +35,7 @@ print_instead_of_sending! = |request| {
 	# The Authorization header carries the API key, which must never reach a
 	# log, so a hook that prints requests leaves its value out.
 	for header in request.headers() {
-		value = if header.name == "Authorization" "Bearer <redacted>" else header.value
+		value = if (header.name == "Authorization") "Bearer <redacted>" else header.value
 		Stdout.line!("${header.name}: ${value}")?
 	}
 	Stdout.line!("Timeout: ${Str.inspect(request.timeout())}")?
